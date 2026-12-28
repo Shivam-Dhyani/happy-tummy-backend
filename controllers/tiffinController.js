@@ -6,11 +6,13 @@ const Employee = require("../models/Employee");
 
 // Controller to save tiffin selection
 exports.saveTiffinSelection = async (req, res) => {
-  const { employeeId, tiffinType, vegetableDateId, vegetableId, date } =
+  const { employeeId, tiffinType, vegetableId, date } =
     req.body;
 
   try {
+    if (req.auth.role === "employee" && employeeId !== req.auth.employeeId) return res.status(403).json({ error: "You can only order for yourself." });
     const selectedDate = new Date(date);
+    if (!Number.isFinite(selectedDate.getTime()) || !["full", "half", "only-sabji"].includes(tiffinType)) return res.status(400).json({ error: "Invalid date or meal type." });
     const endDate = new Date(selectedDate);
     endDate.setHours(endDate.getHours() + 24); // Add 24 hours to the selected date
 
@@ -52,7 +54,7 @@ exports.saveTiffinSelection = async (req, res) => {
       employeeId,
       tiffinType,
       vegetableId, // Store the vegetable ID
-      availableVegetablesId: vegetableDateId, // Store the availableVegetables ID
+      availableVegetablesId: vegetables._id, // Store the availableVegetables ID
       date: selectedDate,
     });
 
@@ -61,7 +63,7 @@ exports.saveTiffinSelection = async (req, res) => {
   } catch (error) {
     console.log("Save Tiffin API error::", error);
 
-    res.status(500).json({ error: `Server Error: ${error}` });
+    res.status(500).json({ error: "Unable to save tiffin." });
   }
 };
 
@@ -88,9 +90,11 @@ exports.getTiffinSelections = async (req, res) => {
       endDate.setUTCHours(endDate.getUTCHours() + 24); // Set end date to 24 hours after start date
     }
 
+    if (!Number.isFinite(startDate?.getTime()) || !Number.isFinite(endDate?.getTime()) || endDate <= startDate) return res.status(400).json({ error: "Invalid date range." });
     // Query for selections based on date range or specific dates
     selections = await TiffinSelection.find({
       date: { $gte: startDate, $lt: endDate },
+      ...(req.auth.role === "employee" ? { employeeId: req.auth.employeeId } : {}),
     })
       .populate("employeeId", "name") // Populate employee name
       .populate("availableVegetablesId", "date vegetables"); // Populate available vegetables and their date
@@ -114,3 +118,4 @@ exports.getTiffinSelections = async (req, res) => {
     res.status(500).json({ error: "Server Error" });
   }
 };
+

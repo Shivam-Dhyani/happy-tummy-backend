@@ -8,7 +8,8 @@ const vegetableController = require("../controllers/vegetableController");
 // Route to add vegetables for a specific date
 // Endpoint: POST /api/vegetables/add
 // Description: Allows adding a vegetable available on a specific date
-router.post("/add", vegetableController.addVegetables);
+const { managerOnly } = require("../middleware/auth");
+router.post("/add", managerOnly, vegetableController.addVegetables);
 
 // Route to get vegetables for a specific date
 // Endpoint: GET /api/vegetables
@@ -16,3 +17,4 @@ router.post("/add", vegetableController.addVegetables);
 router.get("/", vegetableController.getVegetablesForDate);
 
 module.exports = router;
+
