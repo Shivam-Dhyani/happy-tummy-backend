@@ -12,7 +12,7 @@ function emailAllowed(companyId) {
 }
 function inviteUrl(token) {
   const base=process.env.PUBLIC_APP_URL || (process.env.MONGO_DB_NAME==="happy_tummy_staging" ? "https://dev-happy-tummy-app.netlify.app" : "https://happy-tummy-app.netlify.app");
-  const url=new URL("/",base);
+  const url=new URL("/activate",base);
   if(url.protocol!=="https:" && url.hostname!=="localhost")throw new Error("Invitation base URL must be HTTPS");
   url.hash="invite="+token;
   return url.toString();
