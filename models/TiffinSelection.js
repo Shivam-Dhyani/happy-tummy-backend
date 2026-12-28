@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 
 // Create a schema for the daily tiffin selection
 const TiffinSelectionSchema = new mongoose.Schema({
+  companyId: { type: mongoose.Schema.Types.ObjectId, ref: "Company", default: null },
   employeeId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "Employee", // Store the employee ID from the Employee model
@@ -29,5 +30,8 @@ const TiffinSelectionSchema = new mongoose.Schema({
   },
 });
 
+TiffinSelectionSchema.index({ companyId: 1, date: 1 });
+TiffinSelectionSchema.index({ companyId: 1, employeeId: 1, date: 1 });
 // Export the model
 module.exports = mongoose.model("TiffinSelection", TiffinSelectionSchema);
+

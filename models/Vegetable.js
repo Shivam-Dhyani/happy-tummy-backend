@@ -36,10 +36,11 @@ const VegetableSchema = new mongoose.Schema({
 
 // Create a schema for the available vegetables on a specific date
 const AvailableVegetablesSchema = new mongoose.Schema({
+  companyId: { type: mongoose.Schema.Types.ObjectId, ref: "Company", default: null },
   date: {
     type: Date,
     required: true,
-    unique: true, // Ensure each date has only one document
+    // Uniqueness is scoped to company + date.
   },
   vegetables: {
     type: [VegetableSchema], // Array of vegetable objects
@@ -53,8 +54,10 @@ const AvailableVegetablesSchema = new mongoose.Schema({
   },
 });
 
+AvailableVegetablesSchema.index({ companyId: 1, date: 1 }, { unique: true });
 // Export the model
 module.exports = mongoose.model(
   "AvailableVegetables",
   AvailableVegetablesSchema
 );
+

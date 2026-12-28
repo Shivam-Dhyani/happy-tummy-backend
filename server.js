@@ -2,7 +2,7 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const { connectDB, isReady } = require("./config/db");
-const { login, loginLimit, requireAuth, configured } = require("./middleware/auth");
+const { login, loginLimit, requireAuth, configured, registrationEnabled, registerLimit, register, changePassword, passwordLimit, passwordReady, logout } = require("./middleware/auth");
 
 const app = express();
 app.disable("x-powered-by");
@@ -19,10 +19,14 @@ if (process.env.NODE_ENV !== "production") {
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)) }));
 app.use(express.json({ limit: "100kb" }));
 app.get("/", (_req, res) => res.json({ service: "Happy Tummy API", status: "running" }));
-app.get("/health", (_req, res) => res.status(isReady() ? 200 : 503).json({ status: isReady() ? "ready" : "unavailable", database: isReady() ? "connected" : "connecting", workspaceConfigured: configured() }));
+app.get("/health", (_req, res) => res.status(isReady() ? 200 : 503).json({ status: isReady() ? "ready" : "unavailable", database: isReady() ? "connected" : "connecting", workspaceConfigured: configured(), registrationEnabled: registrationEnabled() }));
 app.use("/api", (_req, res, next) => isReady() ? next() : res.status(503).json({ error: "Database unavailable. Please try again shortly." }));
 app.post("/api/auth/login", loginLimit, login);
+app.post("/api/auth/register", registerLimit, register);
 app.use("/api", requireAuth);
+app.post("/api/auth/change-password", passwordLimit, changePassword);
+app.post("/api/auth/logout", logout);
+app.use("/api", passwordReady);
 app.use("/api/employees", require("./routes/employeeRoutes"));
 app.use("/api/tiffin", require("./routes/tiffinRoutes"));
 app.use("/api/vegetables", require("./routes/vegetableRoutes"));

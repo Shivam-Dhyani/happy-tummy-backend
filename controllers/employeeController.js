@@ -1,43 +1,44 @@
-// controllers/employeeController.js
-
 const Employee = require("../models/Employee");
-
-// Controller to add a new employee
-exports.addEmployee = async (req, res) => {
-  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
-  if (!name || name.length > 120) return res.status(400).json({ error: "Enter a valid employee name." }); // Get employee name from request body
-
+const Account = require("../models/Account");
+const auth = require("../middleware/auth");
+const accounts = require("../services/accounts");
+const {companyScope}=require("../services/tenant");
+exports.addEmployee=async (req,res)=>{
+  const name=accounts.cleanText(req.body?.name,120);
+  if(!name)return res.status(400).json({error:"Enter a valid employee name."});
   try {
-    // Check if an employee with the same name already exists
-    const existingEmployee = await Employee.findOne({ name });
-    if (existingEmployee) {
-      return res
-        .status(400)
-        .json({ error: "Employee with this name already exists." });
+    if (req.auth.accountId) {
+      const email=accounts.normalizeEmail(req.body?.email),password=req.body?.temporaryPassword;
+      const department=accounts.cleanText(req.body?.department,100),employeeCode=accounts.cleanText(req.body?.employeeCode,60);
+      if(!accounts.validEmail(email)||!auth.validPassword(password))return res.status(400).json({error:"Enter a valid email and a temporary password of 12–128 characters."});
+      const employee=await accounts.createEmployee({companyId:req.auth.companyId,name,email,department,employeeCode,credentialHash:await auth.hashPassword(password)});
+      return res.status(201).json({message:"Employee created. Share their temporary password privately.",employee:{_id:employee.id,name:employee.name,email:employee.email,department:employee.department,employeeCode:employee.employeeCode,hasAccess:true,mustChangePassword:true}});
     }
-
-    // Create and save a new employee
-    const employee = new Employee({ name });
-    await employee.save();
-
-    // Respond with success message and employee name
-    res.json({
-      message: "Employee added!",
-      employee: { _id: employee.id, name: employee.name, hasAccess: false },
-    });
-  } catch (error) {
-    res.status(500).json({ error: "Server Error" }); // Handle errors
+    if(await Employee.exists({name,companyId:null}))return res.status(409).json({error:"Employee with this name already exists."});
+    const employee=await Employee.create({name,companyId:null});
+    return res.json({message:"Employee added!",employee:{_id:employee.id,name:employee.name,hasAccess:false}});
+  } catch(error){
+    if(error.code===11000)return res.status(409).json({error:"This email is already registered. Use a different employee email."});
+    console.error("Employee creation failed:",error.name);return res.status(500).json({error:"Unable to add employee."});
   }
 };
-
-// Controller to get all employees
-exports.getEmployees = async (req, res) => {
+exports.getEmployees=async(req,res)=>{
   try {
-    const filter = req.auth.role === "employee" ? { _id: req.auth.employeeId } : {};
-    const employees = await Employee.find(filter).select("name +credentialHash");
-    res.json(employees.map((employee) => ({ _id: employee.id, name: employee.name, ...(req.auth.role === "manager" ? { hasAccess: Boolean(employee.credentialHash) } : {}) }))); // Send employees as JSON response
-  } catch (error) {
-    res.status(500).json({ error: "Server Error" });
-  }
+    const scope=companyScope(req.auth);
+    const filter={...scope,...(req.auth.role==="employee"?{_id:req.auth.employeeId}:{})};
+    const employees=await Employee.find(filter).select("name email department employeeCode +credentialHash");
+    let byEmployee=new Map();
+    if(req.auth.role==="manager"&&req.auth.accountId) {
+      const linked=await Account.find({companyId:req.auth.companyId,role:"employee"}).select("employeeId mustChangePassword");
+      byEmployee=new Map(linked.map(a=>[String(a.employeeId),a]));
+    }
+    return res.json(employees.map(e=>{
+      const result={_id:e.id,name:e.name};
+      if(req.auth.role==="manager"){
+        const account=byEmployee.get(e.id);
+        Object.assign(result,{email:e.email,department:e.department,employeeCode:e.employeeCode,hasAccess:req.auth.accountId?!!account:!!e.credentialHash,mustChangePassword:!!account?.mustChangePassword});
+      }
+      return result;
+    }));
+  } catch(error){console.error("Employee list failed:",error.name);return res.status(500).json({error:"Unable to load employees."});}
 };
-

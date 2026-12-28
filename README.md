@@ -116,3 +116,14 @@ Special thanks to everyone contributing to making organizations more efficient w
 ## Protected live workspace
 
 Set WORKSPACE_MANAGER_PASSWORD (12+ characters), WORKSPACE_SESSION_SECRET (random value of 32+ characters) and the existing MONGO_URI on the server only. Never commit secrets. Managers sign in with the configured password and create or reset employee passwords from Manage Employees. Employees can access their own orders only. Sessions expire after four hours. Public portfolio visitors use the isolated frontend demo. The /health route reports database readiness, without exposing data.
+
+## Multi-company accounts (staging)
+- Account registration: `POST /api/auth/register` with companyName, name, email, password. Registration creates a separate company and its sole admin; email addresses are unique across workspaces.
+- Login: `POST /api/auth/login` with email and password. The server resolves company and role, never the client.
+- Admins create employees with name, email, temporaryPassword, optional department and employeeCode. Admins can reset an employee's password only within their own company.
+- Employees must change temporary passwords before any workspace data endpoint is accessible. Password changes and resets revoke previous sessions. Password hashes use salted scrypt; bearer tokens are held in browser memory.
+- Company IDs are derived from authenticated database records and applied to employee, menu, order and reporting queries. The public demo remains local and fictional.
+- No external email provider, email verification or automated password recovery is configured. Share temporary credentials privately; an admin can reset employee credentials.
+- Staging uses a dedicated database via MONGO_DB_NAME, ENABLE_COMPANY_REGISTRATION=true, and a strong, independently generated WORKSPACE_SESSION_SECRET in Render. Do not commit secrets. Do not copy real employee data into staging.
+- Before enabling this on production, take a backup and plan explicit migration of historical workspace records, account emails and the older globally unique menu-date index. Legacy records without company IDs are not assigned to a newly registered company.
+- Run `npm test` for the authentication, password rotation and tenant-scoping unit tests.

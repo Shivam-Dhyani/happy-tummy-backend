@@ -1,13 +1,16 @@
 const AvailableVegetables = require("../models/Vegetable");
+const { companyScope } = require("../services/tenant");
 
 // Controller to add multiple vegetables for a specific date
 exports.addVegetables = async (req, res) => {
-  const { vegetables, date } = req.body; // 'vegetables' will be an array of {name, price}
+  const { vegetables, date } = req.body || {}; // 'vegetables' will be an array of {name, price}
 
-  if (!Number.isFinite(new Date(date).getTime()) || !Array.isArray(vegetables) || vegetables.length < 1 || vegetables.length > 50 || vegetables.some(v => typeof v.name !== "string" || !v.name.trim() || v.name.length > 120 || !Number.isFinite(Number(v.price)) || Number(v.price) <= 0)) return res.status(400).json({ error: "Enter a valid date and menu." });
+  if (typeof date !== "string" || !Number.isFinite(new Date(date).getTime()) || !Array.isArray(vegetables) || vegetables.length < 1 || vegetables.length > 50 || vegetables.some(v => !v || typeof v.name !== "string" || !v.name.trim() || v.name.length > 120 || !Number.isFinite(Number(v.price)) || Number(v.price) <= 0)) return res.status(400).json({ error: "Enter a valid date and menu." });
   try {
+    const scope=companyScope(req.auth);
     // Check if a document for the given date already exists
     let availableVegetables = await AvailableVegetables.findOne({
+      ...scope,
       date: new Date(date),
     });
     if (availableVegetables) {
@@ -16,7 +19,8 @@ exports.addVegetables = async (req, res) => {
     } else {
       // If no document exists, create a new one
       availableVegetables = new AvailableVegetables({
-        date: new Date(date),
+        ...scope,
+      date: new Date(date),
         vegetables,
       });
     }
@@ -35,7 +39,9 @@ exports.getVegetablesForDate = async (req, res) => {
   const { date } = req.query;
 
   try {
+    if (typeof date !== "string" || !Number.isFinite(new Date(date).getTime())) return res.status(400).json({error:"Invalid date."});
     const vegetables = await AvailableVegetables.find({
+      ...companyScope(req.auth),
       date: new Date(date),
     });
 

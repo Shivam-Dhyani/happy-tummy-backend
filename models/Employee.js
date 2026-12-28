@@ -1,18 +1,12 @@
-// models/Employee.js
-
-// Import mongoose
 const mongoose = require("mongoose");
-
-// Create a schema for the Employee
-const EmployeeSchema = new mongoose.Schema({
+const schema = new mongoose.Schema({
+  companyId: { type: mongoose.Schema.Types.ObjectId, ref: "Company", default: null, index: true },
+  email: { type: String, lowercase: true, trim: true, maxlength: 254 },
+  department: { type: String, trim: true, maxlength: 100 },
+  employeeCode: { type: String, trim: true, maxlength: 60 },
   credentialHash: { type: String, select: false },
   authVersion: { type: String, select: false },
-  name: {
-    type: String,
-    required: true, // Ensure employee name is mandatory
-  },
+  name: { type: String, required: true, maxlength: 120 },
 });
-
-// Export the model so it can be used in other parts of the app
-module.exports = mongoose.model("Employee", EmployeeSchema);
-
+schema.index({ companyId: 1, email: 1 }, { unique: true, partialFilterExpression: { email: { $type: "string" } } });
+module.exports = mongoose.model("Employee", schema);
