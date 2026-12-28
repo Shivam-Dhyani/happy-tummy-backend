@@ -8,6 +8,9 @@ const schema = new mongoose.Schema({
   credentialHash: { type: String, required: true, select: false },
   authVersion: { type: String, required: true, select: false },
   mustChangePassword: { type: Boolean, default: false },
+  inviteHash: { type: String, select: false },
+  inviteExpiresAt: { type: Date },
 }, { timestamps: true });
 schema.index({ employeeId: 1 }, { unique: true, partialFilterExpression: { employeeId: { $type: "objectId" } } });
+schema.index({ inviteHash: 1 }, { unique: true, partialFilterExpression: { inviteHash: { $type: "string" } } });
 module.exports = mongoose.model("Account", schema);

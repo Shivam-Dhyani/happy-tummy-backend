@@ -3,7 +3,7 @@ const crypto = require("node:crypto");
 const Account = require("../models/Account");
 const Company = require("../models/Company");
 const Employee = require("../models/Employee");
-const isEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const isEmail = value => /^[a-zA-Z0-9.!#$%&'+\-\/=?^_`{|}~]+@[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?\.[a-zA-Z]{2,}$/.test(value);
 const normalizeEmail = value => typeof value === "string" ? value.trim().toLowerCase() : "";
 const validEmail = value => value.length <= 254 && isEmail(value);
 const cleanText = (value, max) => typeof value === "string" && value.trim().length <= max ? value.trim() : "";
@@ -24,11 +24,11 @@ async function createCompany({ companyName, name, email, credentialHash }) {
     return { company, account };
   });
 }
-async function createEmployee({ companyId, name, email, department, employeeCode, credentialHash }) {
+async function createEmployee({ companyId, name, email, department, employeeCode, credentialHash, invitation }) {
   if (!companyId) throw new Error("Company is required");
   return inTransaction(async session => {
     const [employee] = await Employee.create([{ companyId, name, email, department, employeeCode }], { session });
-    await Account.create([{ companyId, employeeId: employee._id, name, email, role: "employee", credentialHash, authVersion: newVersion(), mustChangePassword: true }], { session });
+    await Account.create([{ companyId, employeeId: employee._id, name, email, role: "employee", credentialHash, authVersion: newVersion(), mustChangePassword: true, ...invitation }], { session });
     return employee;
   });
 }

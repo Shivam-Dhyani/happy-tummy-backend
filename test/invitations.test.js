@@ -1,0 +1,50 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const mongoose=require("mongoose");
+const auth=require("../middleware/auth");
+const Account=require("../models/Account");
+const Company=require("../models/Company");
+const Employee=require("../models/Employee");
+const invites=require("../services/invitations");
+const email=require("../services/email");
+const oid=()=>new mongoose.Types.ObjectId();
+const res=()=>({code:200,body:null,headers:{},cookies:{},set(k,v){this.headers[k]=v;return this},status(code){this.code=code;return this},json(body){this.body=body;return this},cookie(key,value,options){this.cookies[key]={value,options};return this}});
+const query=data=>({select:async()=>data});
+test("browser receives only a Secure HttpOnly cookie; restricted password setup expires in 15 minutes",async()=>{
+  process.env.WORKSPACE_SESSION_SECRET="test-only-secret-that-is-at-least-32-characters";
+  const r=res(),session={accountId:String(oid()),version:"v1",role:"employee",companyId:String(oid()),mustChangePassword:true};
+  auth.sendSession(r,session,{get:key=>key==="X-HT-Client"?"browser":undefined});
+  assert.equal(r.body.token,undefined);assert.equal(r.headers["Cache-Control"],"no-store");
+  const cookie=r.cookies[auth.COOKIE];assert.equal(cookie.options.httpOnly,true);assert.equal(cookie.options.secure,true);assert.equal(cookie.options.sameSite,"strict");assert.equal(cookie.options.maxAge,900000);
+  const payload=JSON.parse(Buffer.from(cookie.value.split(".")[0],"base64url"));assert.ok(payload.exp>Date.now());assert.ok(payload.exp<=Date.now()+900000);
+});
+test("invitation is 256-bit, hashed, expiring, and consumed atomically; replay rejected",async t=>{
+  const invite=invites.createInvitation();
+  assert.equal(invites.validToken(invite.token),true);assert.notEqual(invite.fields.inviteHash,invite.token);assert.ok(Number(invite.fields.inviteExpiresAt)>Date.now());
+  assert.match(email.inviteUrl(invite.token),/#invite=/);
+  const companyId=oid(),employeeId=oid(),accountId=oid(),adminId=oid();
+  const account=new Account({_id:accountId,companyId,employeeId,role:"employee",name:"QA",email:"qa@example.test",credentialHash:"unreachable",authVersion:"v1",mustChangePassword:true,...invite.fields});
+  const company=new Company({_id:companyId,name:"QA",adminAccountId:adminId});
+  let used=false;
+  t.mock.method(Account,"findOne",filter=>{assert.equal(filter.inviteHash,invite.fields.inviteHash);assert.equal(filter.role,"employee");assert.ok(filter.inviteExpiresAt.$gt instanceof Date);return query(used?null:account);});
+  t.mock.method(Company,"findById",()=>query(company));t.mock.method(Employee,"exists",async()=>true);
+  t.mock.method(Account,"findOneAndUpdate",(filter,update)=>{assert.equal(filter.authVersion,"v1");assert.equal(filter.inviteHash,invite.fields.inviteHash);assert.equal(update.$unset.inviteHash,1);used=true;account.set(update.$set);return query(account);});
+  let r=res();await invites.accept({body:{token:invite.token,password:"test-employee-password"}},r);assert.equal(r.body.mustChangePassword,false);assert.equal(r.body.role,"employee");
+  r=res();await invites.accept({body:{token:invite.token,password:"other-test-password"}},r);assert.equal(r.code,400);
+});
+test("forced password change requires no duplicate entry; activated accounts still require current password",async t=>{
+  const companyId=oid(),employeeId=oid(),accountId=oid(),adminId=oid();
+  const old="test-temporary-password";
+  const account=new Account({_id:accountId,companyId,employeeId,role:"employee",name:"QA",email:"qa@example.test",credentialHash:await auth.hashPassword(old),authVersion:"v1",mustChangePassword:true});
+  const company=new Company({_id:companyId,name:"QA",adminAccountId:adminId});
+  t.mock.method(Account,"findById",()=>query(account));t.mock.method(Company,"findById",()=>query(company));t.mock.method(Employee,"exists",async()=>true);
+  t.mock.method(Account,"findOneAndUpdate",(filter,update)=>{assert.equal(filter.authVersion,"v1");account.set(update.$set);return query(account);});
+  let r=res();
+  await auth.changePassword({auth:{accountId:String(accountId),version:"v1",mustChangePassword:true},body:{newPassword:"test-personal-password"}},r);
+  assert.equal(r.code,200);assert.equal(r.body.mustChangePassword,false);
+  r=res();await auth.changePassword({auth:{accountId:String(accountId),version:account.authVersion,mustChangePassword:false},body:{newPassword:"test-other-password"}},r);assert.equal(r.code,400);
+});
+test("email delivery remains disabled without an explicitly allowed company",async()=>{
+  const status=await email.sendInvitation({companyId:String(oid()),to:"qa@example.test",name:"QA",companyName:"QA",url:"https://example.test"});
+  assert.equal(status,"not_configured");
+});
