@@ -111,3 +111,8 @@ We welcome contributions to improve the **Happy Tummy Backend**! To contribute:
 ## ❤️ Acknowledgments  
 
 Special thanks to everyone contributing to making organizations more efficient with **Happy Tummy**.  
+
+
+## Protected live workspace
+
+Set WORKSPACE_MANAGER_PASSWORD (12+ characters), WORKSPACE_SESSION_SECRET (random value of 32+ characters) and the existing MONGO_URI on the server only. Never commit secrets. Managers sign in with the configured password and create or reset employee passwords from Manage Employees. Employees can access their own orders only. Sessions expire after four hours. Public portfolio visitors use the isolated frontend demo. The /health route reports database readiness, without exposing data.

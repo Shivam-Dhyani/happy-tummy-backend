@@ -1,36 +1,39 @@
-// server.js
-
+require("dotenv").config();
 const express = require("express");
-const bodyParser = require("body-parser");
-const dotenv = require("dotenv");
 const cors = require("cors");
-const connectDB = require("./config/db");
+const { connectDB, isReady } = require("./config/db");
+const { login, loginLimit, requireAuth, configured } = require("./middleware/auth");
 
-// Load environment variables from .env
-dotenv.config();
-
-// Connect to the MongoDB database
-connectDB();
-
-// Initialize Express app
 const app = express();
-
-// Middleware to parse incoming request bodies in JSON format
-app.use(bodyParser.json());
-app.use(cors());
-
-// API routes
-app.use("/api/employees", require("./routes/employeeRoutes")); // Employee routes
-app.use("/api/tiffin", require("./routes/tiffinRoutes")); // Tiffin routes
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+const allowedOrigins = new Set([
+  "https://happy-tummy-app.netlify.app",
+  "https://dev-happy-tummy-app.netlify.app",
+  ...(process.env.CORS_ORIGINS || "").split(",").map((origin) => origin.trim()).filter(Boolean),
+]);
+if (process.env.NODE_ENV !== "production") {
+  allowedOrigins.add("http://localhost:5173");
+  allowedOrigins.add("http://localhost:4173");
+}
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)) }));
+app.use(express.json({ limit: "100kb" }));
+app.get("/", (_req, res) => res.json({ service: "Happy Tummy API", status: "running" }));
+app.get("/health", (_req, res) => res.status(isReady() ? 200 : 503).json({ status: isReady() ? "ready" : "unavailable", database: isReady() ? "connected" : "connecting", workspaceConfigured: configured() }));
+app.use("/api", (_req, res, next) => isReady() ? next() : res.status(503).json({ error: "Database unavailable. Please try again shortly." }));
+app.post("/api/auth/login", loginLimit, login);
+app.use("/api", requireAuth);
+app.use("/api/employees", require("./routes/employeeRoutes"));
+app.use("/api/tiffin", require("./routes/tiffinRoutes"));
 app.use("/api/vegetables", require("./routes/vegetableRoutes"));
-
-// Define the home route
-app.get("/", (req, res) => {
-  res.send("Tiffin Management API is running");
+app.use((_req, res) => res.status(404).json({ error: "Not found." }));
+app.use((error, _req, res, _next) => {
+  console.error("Request failed:", error.name);
+  res.status(error.status === 400 ? 400 : 500).json({ error: "Unable to process request." });
 });
-
-// Start the server and listen on the defined port
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+  app.listen(PORT, () => { console.log(`Server running on port ${PORT}`); });
+  connectDB();
+}
+module.exports = app;
